@@ -1,0 +1,137 @@
+const nodemailer = require('nodemailer');
+require('dotenv').config();
+
+// Email transporter
+const transporter = nodemailer.createTransport({
+  host: process.env.EMAIL_HOST || 'smtp.gmail.com',
+  port: process.env.EMAIL_PORT || 587,
+  secure: false,
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASSWORD
+  }
+});
+
+// Send payment notification email to all family members
+async function sendPaymentNotificationToFamily(familyMembers, paymentDetails) {
+  if (process.env.ENABLE_EMAIL_NOTIFICATIONS !== 'true') {
+    console.log('📧 Email notifications disabled');
+    return;
+  }
+
+  const { payerName, paymentType, amount, paymentDate, receiptNumber } = paymentDetails;
+
+  const paymentTypeMarathi = {
+    house_tax: 'घरकर',
+    water_tax: 'पाणीकर'
+  };
+
+  const emailPromises = familyMembers.map(member => {
+    const mailOptions = {
+      from: process.env.EMAIL_FROM || 'ग्रामपंचायत तळंदगे',
+      to: member.email,
+      subject: `कर भुगतान यशस्वी - ${paymentTypeMarathi[paymentType]}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="UTF-8">
+          <style>
+            body { font-family: 'Noto Sans Devanagari', Arial, sans-serif; background-color: #f5f5f5; }
+            .container { max-width: 600px; margin: 20px auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+            .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; border-radius: 8px; text-align: center; }
+            .content { padding: 20px 0; }
+            .detail-row { padding: 10px 0; border-bottom: 1px solid #eee; }
+            .label { font-weight: bold; color: #555; }
+            .value { color: #333; }
+            .footer { text-align: center; margin-top: 20px; color: #888; font-size: 14px; }
+            .amount { font-size: 24px; color: #27ae60; font-weight: bold; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="header">
+              <h2>🏛️ ग्रामपंचायत तळंदगे</h2>
+              <p>कर भुगतान पावती</p>
+            </div>
+            
+            <div class="content">
+              <p>प्रिय ${member.fullName},</p>
+              
+              <p>आपल्या कुटुंबातील <strong>${payerName}</strong> यांनी खालील कर भरला आहे:</p>
+              
+              <div class="detail-row">
+                <span class="label">कर प्रकार:</span>
+                <span class="value">${paymentTypeMarathi[paymentType]}</span>
+              </div>
+              
+              <div class="detail-row">
+                <span class="label">रक्कम:</span>
+                <span class="value amount">₹${amount}</span>
+              </div>
+              
+              <div class="detail-row">
+                <span class="label">दिनांक:</span>
+                <span class="value">${new Date(paymentDate).toLocaleDateString('mr-IN')}</span>
+              </div>
+              
+              <div class="detail-row">
+                <span class="label">पावती क्रमांक:</span>
+                <span class="value">${receiptNumber}</span>
+              </div>
+              
+              <p style="margin-top: 20px; padding: 15px; background: #e8f5e9; border-left: 4px solid #27ae60; border-radius: 4px;">
+                ✅ आपल्या कुटुंबातील सर्व कर आता <strong>भरलेले</strong> दाखवत आहेत.
+              </p>
+            </div>
+            
+            <div class="footer">
+              <p>धन्यवाद,<br>ग्रामपंचायत तळंदगे</p>
+              <p style="font-size: 12px;">हे स्वयंचलित संदेश आहे. कृपया उत्तर देऊ नका.</p>
+            </div>
+          </div>
+        </body>
+        </html>
+      `
+    };
+
+    return transporter.sendMail(mailOptions)
+      .then(info => {
+        console.log(`✅ Email sent to ${member.email}`);
+        return { success: true, email: member.email };
+      })
+      .catch(error => {
+        console.error(`❌ Failed to send email to ${member.email}:`, error.message);
+        return { success: false, email: member.email, error: error.message };
+      });
+  });
+
+  return Promise.all(emailPromises);
+}
+
+// Send SMS notification (using console log for now - can integrate Twilio later)
+async function sendSMSNotificationToFamily(familyMembers, paymentDetails) {
+  if (process.env.ENABLE_SMS_NOTIFICATIONS !== 'true') {
+    console.log('📱 SMS notifications disabled');
+    return;
+  }
+
+  const { payerName, paymentType, amount } = paymentDetails;
+  
+  const paymentTypeMarathi = {
+    house_tax: 'घरकर',
+    water_tax: 'पाणीकर'
+  };
+
+  familyMembers.forEach(member => {
+    const message = `ग्रामपंचायत तळंदगे: ${payerName} यांनी ${paymentTypeMarathi[paymentType]} ₹${amount} भरला आहे. धन्यवाद!`;
+    
+    // For now, just log (you can integrate Twilio later)
+    console.log(`📱 SMS to ${member.phone}: ${message}`);
+  });
+}
+
+module.exports = {
+  sendPaymentNotificationToFamily,
+  sendSMSNotificationToFamily
+};

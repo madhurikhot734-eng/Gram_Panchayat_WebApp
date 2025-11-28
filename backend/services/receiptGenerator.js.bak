@@ -1,0 +1,147 @@
+const PDFDocument = require('pdfkit');
+const QRCode = require('qrcode');
+const fs = require('fs');
+const path = require('path');
+
+// Generate payment receipt PDF for family
+async function generateFamilyPaymentReceipt(paymentData, familyMembers, outputPath) {
+  return new Promise(async (resolve, reject) => {
+    try {
+      const doc = new PDFDocument({ size: 'A4', margin: 50 });
+      const stream = fs.createWriteStream(outputPath);
+      
+      doc.pipe(stream);
+
+      // Register Devanagari font
+      const fontPath = path.join(__dirname, '../fonts/NotoSansDevanagari-Regular.ttf');
+      if (fs.existsSync(fontPath)) {
+        doc.registerFont('Devanagari', fontPath);
+        doc.font('Devanagari');
+      }
+
+      // Header with gradient effect (simulated with rectangles)
+      doc.rect(0, 0, doc.page.width, 120).fill('#667eea');
+      
+      // Title
+      doc.fontSize(24).fillColor('white').text('ग्रामपंचायत तळंदगे', 50, 30, { align: 'center' });
+      doc.fontSize(14).text('कर भुगतान पावती', 50, 65, { align: 'center' });
+      doc.fontSize(10).text('तळंदगे, ता. हातकणंगले, जि. कोल्हापूर', 50, 85, { align: 'center' });
+
+      // Reset position and color
+      doc.fillColor('black');
+      let yPos = 150;
+
+      // Receipt Number and Date
+      doc.fontSize(12).font('Helvetica-Bold');
+      doc.text(`Receipt No: ${paymentData.receiptNumber}`, 50, yPos);
+      doc.text(`Date: ${new Date(paymentData.paymentDate).toLocaleDateString('en-IN')}`, 400, yPos, { align: 'right' });
+      yPos += 30;
+
+      // Divider line
+      doc.moveTo(50, yPos).lineTo(550, yPos).stroke();
+      yPos += 20;
+
+      // Payment Details Section
+      doc.fontSize(14).font('Helvetica-Bold');
+      doc.text('Payment Details:', 50, yPos);
+      yPos += 25;
+
+      doc.fontSize(11).font('Helvetica');
+      
+      // Paid by
+      doc.text('Paid By:', 50, yPos);
+      doc.font('Devanagari').text(paymentData.payerName, 150, yPos);
+      yPos += 20;
+
+      // Payment Type
+      doc.font('Helvetica').text('Payment Type:', 50, yPos);
+      const paymentTypeMarathi = {
+        house_tax: 'घरकर (House Tax)',
+        water_tax: 'पाणीकर (Water Tax)'
+      };
+      doc.font('Devanagari').text(paymentTypeMarathi[paymentData.paymentType], 150, yPos);
+      yPos += 20;
+
+      // Amount (highlighted)
+      doc.rect(48, yPos - 5, 500, 30).fillAndStroke('#e8f5e9', '#27ae60');
+      doc.fillColor('black').font('Helvetica-Bold').fontSize(14);
+      doc.text('Amount Paid:', 55, yPos + 5);
+      doc.fillColor('#27ae60').fontSize(16);
+      doc.text(`₹ ${paymentData.amount}`, 155, yPos + 5);
+      yPos += 40;
+
+      // Family Members Section
+      doc.fillColor('black').fontSize(14).font('Helvetica-Bold');
+      doc.text('Family Members (कुटुंब सदस्य):', 50, yPos);
+      yPos += 25;
+
+      doc.fontSize(11).font('Helvetica');
+      familyMembers.forEach((member, index) => {
+        doc.font('Devanagari').text(`${index + 1}. ${member.fullName}`, 70, yPos);
+        doc.font('Helvetica').text(`${member.phone}`, 350, yPos);
+        yPos += 20;
+      });
+
+      yPos += 10;
+
+      // Status box
+      doc.rect(48, yPos, 500, 40).fillAndStroke('#fff3cd', '#ffc107');
+      doc.fillColor('black').fontSize(12).font('Helvetica-Bold');
+      doc.text('✅ All family taxes are now marked as PAID', 60, yPos + 12);
+      doc.font('Devanagari').text('सर्व कुटुंब कर आता भरलेले आहेत', 60, yPos + 27);
+      yPos += 60;
+
+      // Generate QR Code
+      const qrData = JSON.stringify({
+        receipt: paymentData.receiptNumber,
+        family: paymentData.familyName,
+        amount: paymentData.amount,
+        date: paymentData.paymentDate,
+        type: paymentData.paymentType
+      });
+
+      const qrCodeDataURL = await QRCode.toDataURL(qrData);
+      const qrBuffer = Buffer.from(qrCodeDataURL.split(',')[1], 'base64');
+      
+      // Add QR Code
+      doc.image(qrBuffer, 450, yPos, { width: 80, height: 80 });
+      doc.fontSize(8).font('Helvetica').text('Scan for verification', 445, yPos + 85, { width: 90, align: 'center' });
+
+      // Terms and Conditions
+      doc.fontSize(10).font('Helvetica');
+      doc.text('Terms & Conditions:', 50, yPos);
+      yPos += 15;
+      doc.fontSize(8);
+      doc.text('• This receipt is valid for all family members', 60, yPos);
+      yPos += 12;
+      doc.text('• Keep this receipt for future reference', 60, yPos);
+      yPos += 12;
+      doc.text('• For queries, contact Gram Panchayat office', 60, yPos);
+
+      // Footer
+      yPos = doc.page.height - 80;
+      doc.moveTo(50, yPos).lineTo(550, yPos).stroke();
+      yPos += 10;
+      
+      doc.fontSize(9).font('Helvetica-Oblique').fillColor('#888');
+      doc.text('Thank you for your payment | कर भरणीबद्दल धन्यवाद', 50, yPos, { align: 'center' });
+      doc.text('ग्रामपंचायत तळंदगे | Gram Panchayat Talandage', 50, yPos + 15, { align: 'center' });
+
+      // Finalize PDF
+      doc.end();
+
+      stream.on('finish', () => {
+        resolve(outputPath);
+      });
+
+      stream.on('error', reject);
+
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
+
+module.exports = {
+  generateFamilyPaymentReceipt
+};
